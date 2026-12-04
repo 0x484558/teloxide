@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicU32, Ordering};
 use url::Url;
 
 use crate::{
@@ -8,9 +9,9 @@ use crate::{
         AcceptedGiftTypes, BotCommand, BusinessConnectionId, CallbackQueryId, ChatId,
         ChatPermissions, CustomEmojiId, FileId, GiftId, InlineQueryId, InlineQueryResult,
         InputChecklist, InputFile, InputMedia, InputPaidMedia, InputPollOption, InputProfilePhoto,
-        InputSticker, InputStoryContent, LabeledPrice, MessageId, OwnedGiftId, PreCheckoutQueryId,
-        Recipient, Seconds, ShippingQueryId, StickerFormat, StoryId, TelegramTransactionId,
-        ThreadId, UserId,
+        InputRichMessage, InputSticker, InputStoryContent, LabeledPrice, MessageId, OwnedGiftId,
+        PreCheckoutQueryId, Recipient, Seconds, ShippingQueryId, StickerFormat, StoryId,
+        TelegramTransactionId, ThreadId, UserId,
     },
     Bot,
 };
@@ -56,6 +57,34 @@ impl Requester for Bot {
         T: Into<String>,
     {
         Self::SendMessage::new(self.clone(), payloads::SendMessage::new(chat_id, text))
+    }
+
+    type SendRichMessage = JsonRequest<payloads::SendRichMessage>;
+
+    fn send_rich_message<C>(
+        &self,
+        chat_id: C,
+        rich_message: InputRichMessage,
+    ) -> Self::SendRichMessage
+    where
+        C: Into<Recipient>,
+    {
+        Self::SendRichMessage::new(
+            self.clone(),
+            payloads::SendRichMessage::new(chat_id, rich_message),
+        )
+    }
+
+    type SendMessageDraft = JsonRequest<payloads::SendMessageDraft>;
+
+    fn send_message_draft<C, T>(&self, chat_id: C, text: T) -> Self::SendMessageDraft
+    where
+        C: Into<Recipient>,
+        T: Into<String>,
+    {
+        let mut payload = payloads::SendMessageDraft::new(chat_id, text);
+        payload.draft_id = Some(next_send_message_draft_id());
+        Self::SendMessageDraft::new(self.clone(), payload)
     }
 
     type ForwardMessage = JsonRequest<payloads::ForwardMessage>;
@@ -1121,6 +1150,23 @@ impl Requester for Bot {
         )
     }
 
+    type EditMessageRich = JsonRequest<payloads::EditMessageRich>;
+
+    fn edit_message_rich<C>(
+        &self,
+        chat_id: C,
+        message_id: MessageId,
+        rich_message: InputRichMessage,
+    ) -> Self::EditMessageRich
+    where
+        C: Into<Recipient>,
+    {
+        Self::EditMessageRich::new(
+            self.clone(),
+            payloads::EditMessageRich::new(chat_id, message_id, rich_message),
+        )
+    }
+
     type EditMessageTextInline = JsonRequest<payloads::EditMessageTextInline>;
 
     fn edit_message_text_inline<I, T>(
@@ -1135,6 +1181,22 @@ impl Requester for Bot {
         Self::EditMessageTextInline::new(
             self.clone(),
             payloads::EditMessageTextInline::new(inline_message_id, text),
+        )
+    }
+
+    type EditMessageRichInline = JsonRequest<payloads::EditMessageRichInline>;
+
+    fn edit_message_rich_inline<I>(
+        &self,
+        inline_message_id: I,
+        rich_message: InputRichMessage,
+    ) -> Self::EditMessageRichInline
+    where
+        I: Into<String>,
+    {
+        Self::EditMessageRichInline::new(
+            self.clone(),
+            payloads::EditMessageRichInline::new(inline_message_id, rich_message),
         )
     }
 
@@ -2048,5 +2110,15 @@ impl Requester for Bot {
         C: Into<Recipient>,
     {
         Self::UnpinAllChatMessages::new(self.clone(), payloads::UnpinAllChatMessages::new(chat_id))
+    }
+}
+
+fn next_send_message_draft_id() -> u32 {
+    static NEXT_DRAFT_ID: AtomicU32 = AtomicU32::new(1);
+    let value = NEXT_DRAFT_ID.fetch_add(1, Ordering::Relaxed);
+    if value == 0 {
+        1
+    } else {
+        value
     }
 }

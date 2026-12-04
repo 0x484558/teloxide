@@ -177,7 +177,7 @@ macro_rules! impl_payload {
         impl $crate::requests::Payload for $Method {
             type Output = $Ret;
 
-            const NAME: &'static str = stringify!($Method);
+            const NAME: &'static str = impl_payload!(@method_name $Method);
 
             $(
                 fn timeout_hint(&self) -> Option<std::time::Duration> {
@@ -336,6 +336,10 @@ macro_rules! impl_payload {
             }
         }
     };
+    (@method_name EditMessageRich) => { stringify!(EditMessageText) };
+    (@method_name EditMessageRichInline) => { stringify!(EditMessageText) };
+    (@method_name $method:ident) => { stringify!($method) };
+
     (@convert? $T:ty [into]) => {
         impl ::core::convert::Into<$T>
     };
@@ -477,6 +481,23 @@ macro_rules! requester_forward {
         T: Into<String> {
             let this = self;
             $body!(send_message this (chat_id: C, text: T))
+        }
+    };
+    (@method send_rich_message $body:ident $ty:ident) => {
+        type SendRichMessage = $ty![SendRichMessage];
+
+        fn send_rich_message<C>(&self, chat_id: C, rich_message: InputRichMessage) -> Self::SendRichMessage where C: Into<Recipient> {
+            let this = self;
+            $body!(send_rich_message this (chat_id: C, rich_message: InputRichMessage))
+        }
+    };
+    (@method send_message_draft $body:ident $ty:ident) => {
+        type SendMessageDraft = $ty![SendMessageDraft];
+
+        fn send_message_draft<C, T>(&self, chat_id: C, text: T) -> Self::SendMessageDraft where C: Into<Recipient>,
+        T: Into<String> {
+            let this = self;
+            $body!(send_message_draft this (chat_id: C, text: T))
         }
     };
     (@method forward_message $body:ident $ty:ident) => {
@@ -1265,6 +1286,22 @@ macro_rules! requester_forward {
             $body!(edit_message_text_inline this (inline_message_id: I, text: T))
         }
     };
+    (@method edit_message_rich $body:ident $ty:ident) => {
+        type EditMessageRich = $ty![EditMessageRich];
+
+        fn edit_message_rich<C>(&self, chat_id: C, message_id: MessageId, rich_message: InputRichMessage) -> Self::EditMessageRich where C: Into<Recipient> {
+            let this = self;
+            $body!(edit_message_rich this (chat_id: C, message_id: MessageId, rich_message: InputRichMessage))
+        }
+    };
+    (@method edit_message_rich_inline $body:ident $ty:ident) => {
+        type EditMessageRichInline = $ty![EditMessageRichInline];
+
+        fn edit_message_rich_inline<I>(&self, inline_message_id: I, rich_message: InputRichMessage) -> Self::EditMessageRichInline where I: Into<String> {
+            let this = self;
+            $body!(edit_message_rich_inline this (inline_message_id: I, rich_message: InputRichMessage))
+        }
+    };
     (@method edit_message_caption $body:ident $ty:ident) => {
         type EditMessageCaption = $ty![EditMessageCaption];
 
@@ -1844,13 +1881,14 @@ fn codegen_requester_forward() {
                 .map(|(l, r)| (l, min_prefix(l, r)))
                 .collect();
 
-            // FIXME: This hard-coded value has been set to avoid conflicting generic
-            // parameter 'B' with impl<B> Requester... in all the adaptors and other places
+            // FIXME: This hard-coded value has been set to avoid conflicting
+            // generic parameter 'B' with impl<B> Requester... in all the
+            // adaptors and other places
             //
-            // One fix could be to take full abbrevation for all the parameters instead of
-            // just the first character. Other fix is to change the generic parameter name
-            // in all the impl blocks to something like 'Z' because that is very less likely
-            // to conflict in future.
+            // One fix could be to take full abbrevation for all the parameters
+            // instead of just the first character. Other fix is to change the
+            // generic parameter name in all the impl blocks to something like
+            // 'Z' because that is very less likely to conflict in future.
             if prefixes.contains_key("business_connection_id") {
                 prefixes["business_connection_id"] = "BCI";
             }

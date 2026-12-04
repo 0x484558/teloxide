@@ -200,6 +200,8 @@ where
         copy_message,
         copy_messages,
         send_message,
+        send_rich_message,
+        send_message_draft,
         send_photo,
         send_audio,
         send_document,
@@ -289,6 +291,8 @@ where
         save_prepared_inline_message,
         edit_message_text,
         edit_message_text_inline,
+        edit_message_rich,
+        edit_message_rich_inline,
         edit_message_caption,
         edit_message_caption_inline,
         edit_message_media,
@@ -384,6 +388,18 @@ trait ErasableRequester<'a> {
         chat_id: Recipient,
         text: String,
     ) -> ErasedRequest<'a, SendMessage, Self::Err>;
+
+    fn send_rich_message(
+        &self,
+        chat_id: Recipient,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, SendRichMessage, Self::Err>;
+
+    fn send_message_draft(
+        &self,
+        chat_id: Recipient,
+        text: String,
+    ) -> ErasedRequest<'a, SendMessageDraft, Self::Err>;
 
     fn forward_message(
         &self,
@@ -889,11 +905,24 @@ trait ErasableRequester<'a> {
         text: String,
     ) -> ErasedRequest<'a, EditMessageText, Self::Err>;
 
+    fn edit_message_rich(
+        &self,
+        chat_id: Recipient,
+        message_id: MessageId,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, EditMessageRich, Self::Err>;
+
     fn edit_message_text_inline(
         &self,
         inline_message_id: String,
         text: String,
     ) -> ErasedRequest<'a, EditMessageTextInline, Self::Err>;
+
+    fn edit_message_rich_inline(
+        &self,
+        inline_message_id: String,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, EditMessageRichInline, Self::Err>;
 
     fn edit_message_caption(
         &self,
@@ -1306,6 +1335,22 @@ where
         text: String,
     ) -> ErasedRequest<'a, SendMessage, Self::Err> {
         Requester::send_message(self, chat_id, text).erase()
+    }
+
+    fn send_rich_message(
+        &self,
+        chat_id: Recipient,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, SendRichMessage, Self::Err> {
+        Requester::send_rich_message(self, chat_id, rich_message).erase()
+    }
+
+    fn send_message_draft(
+        &self,
+        chat_id: Recipient,
+        text: String,
+    ) -> ErasedRequest<'a, SendMessageDraft, Self::Err> {
+        Requester::send_message_draft(self, chat_id, text).erase()
     }
 
     fn forward_message(
@@ -2015,12 +2060,29 @@ where
         Requester::edit_message_text(self, chat_id, message_id, text).erase()
     }
 
+    fn edit_message_rich(
+        &self,
+        chat_id: Recipient,
+        message_id: MessageId,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, EditMessageRich, Self::Err> {
+        Requester::edit_message_rich(self, chat_id, message_id, rich_message).erase()
+    }
+
     fn edit_message_text_inline(
         &self,
         inline_message_id: String,
         text: String,
     ) -> ErasedRequest<'a, EditMessageTextInline, Self::Err> {
         Requester::edit_message_text_inline(self, inline_message_id, text).erase()
+    }
+
+    fn edit_message_rich_inline(
+        &self,
+        inline_message_id: String,
+        rich_message: InputRichMessage,
+    ) -> ErasedRequest<'a, EditMessageRichInline, Self::Err> {
+        Requester::edit_message_rich_inline(self, inline_message_id, rich_message).erase()
     }
 
     fn edit_message_caption(

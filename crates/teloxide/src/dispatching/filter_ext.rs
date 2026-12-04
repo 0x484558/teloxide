@@ -89,6 +89,7 @@ define_message_ext! {
     (filter_checklist, Message::checklist),
     (filter_sticker, Message::sticker),
     (filter_story, Message::story),
+    (filter_rich_message, Message::rich_message),
     (filter_text, Message::text),
     (filter_video, Message::video),
     (filter_video_note, Message::video_note),

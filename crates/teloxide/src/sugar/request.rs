@@ -92,6 +92,7 @@ impl_request_reply_ext! {
     (SendLocation, SendLocationSetters),
     (CopyMessage, CopyMessageSetters),
     (SendMessage, SendMessageSetters),
+    (SendRichMessage, SendRichMessageSetters),
     (SendSticker, SendStickerSetters),
     (SendMediaGroup, SendMediaGroupSetters),
     (SendAnimation, SendAnimationSetters),

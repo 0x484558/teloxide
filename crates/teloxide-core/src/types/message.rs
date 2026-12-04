@@ -14,7 +14,7 @@ use crate::types::{
     GiveawayCreated, GiveawayWinners, InlineKeyboardMarkup, Invoice, LinkPreviewOptions, Location,
     MaybeInaccessibleMessage, MessageAutoDeleteTimerChanged, MessageEntity, MessageEntityRef,
     MessageId, MessageOrigin, PaidMediaInfo, PaidMessagePriceChanged, PassportData, PhotoSize,
-    Poll, ProximityAlertTriggered, RefundedPayment, Sticker, Story, SuccessfulPayment,
+    Poll, ProximityAlertTriggered, RefundedPayment, RichMessage, Sticker, Story, SuccessfulPayment,
     SuggestedPostApprovalFailed, SuggestedPostApproved, SuggestedPostDeclined, SuggestedPostInfo,
     SuggestedPostPaid, SuggestedPostRefunded, TextQuote, ThreadId, True, UniqueGiftInfo, User,
     UsersShared, Venue, Video, VideoChatEnded, VideoChatParticipantsInvited, VideoChatScheduled,
@@ -435,8 +435,9 @@ pub enum MediaKind {
     // - `Venue` must be in front of `Location`
     // - `Animation` must be in front of `Document`
     //
-    // This is needed so serde doesn't parse `Venue` as `Location` or `Animation` as `Document`
-    // (for backward compatability telegram duplicates some fields)
+    // This is needed so serde doesn't parse `Venue` as `Location` or
+    // `Animation` as `Document` (for backward compatability telegram duplicates
+    // some fields)
     //
     // See <https://github.com/teloxide/teloxide/issues/481>
     Animation(MediaAnimation),
@@ -452,6 +453,7 @@ pub enum MediaKind {
     Checklist(MediaChecklist),
     Sticker(MediaSticker),
     Story(MediaStory),
+    RichMessage(MediaRichMessage),
     Text(MediaText),
     Video(MediaVideo),
     VideoNote(MediaVideoNote),
@@ -636,6 +638,12 @@ pub struct MediaSticker {
 pub struct MediaStory {
     /// Message is a forwarded story
     pub story: Story,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct MediaRichMessage {
+    pub rich_message: RichMessage,
 }
 
 #[serde_with::skip_serializing_none]
@@ -1168,6 +1176,16 @@ mod getters {
         }
 
         #[must_use]
+        pub fn rich_message(&self) -> Option<&types::RichMessage> {
+            match &self.kind {
+                Common(MessageCommon { media_kind: MediaKind::RichMessage(media), .. }) => {
+                    Some(&media.rich_message)
+                }
+                _ => None,
+            }
+        }
+
+        #[must_use]
         pub fn text(&self) -> Option<&str> {
             match &self.kind {
                 Common(MessageCommon {
@@ -1280,6 +1298,7 @@ mod getters {
                     | MediaKind::Checklist(_)
                     | MediaKind::Sticker(_)
                     | MediaKind::Story(_)
+                    | MediaKind::RichMessage(_)
                     | MediaKind::Text(_)
                     | MediaKind::VideoNote(_)
                     | MediaKind::Voice(_)
@@ -1312,6 +1331,7 @@ mod getters {
                     | MediaKind::Checklist(_)
                     | MediaKind::Sticker(_)
                     | MediaKind::Story(_)
+                    | MediaKind::RichMessage(_)
                     | MediaKind::Text(_)
                     | MediaKind::VideoNote(_)
                     | MediaKind::Voice(_)
@@ -2104,15 +2124,16 @@ impl Message {
 
         // Note: `t.me` links use bare chat ids
         let chat_id = match chat_id.to_bare() {
-            // For private chats (i.e.: DMs) we can't produce "normal" t.me link.
+            // For private chats (i.e.: DMs) we can't produce "normal" t.me
+            // link.
             //
-            // There are "tg://openmessage?user_id={0}&message_id={1}" links, which are
-            // supposed to open any chat, including private messages, but they
-            // are only supported by some telegram clients (e.g. Plus Messenger,
-            // Telegram for Android 4.9+).
+            // There are "tg://openmessage?user_id={0}&message_id={1}" links,
+            // which are supposed to open any chat, including private messages,
+            // but they are only supported by some telegram clients (e.g. Plus
+            // Messenger, Telegram for Android 4.9+).
             User(_) => return None,
-            // Similarly to user chats, there is no way to create a link to a message in a normal,
-            // private group.
+            // Similarly to user chats, there is no way to create a link to a
+            // message in a normal, private group.
             //
             // (public groups are always supergroup which are in turn channels).
             Group(_) => return None,
@@ -2120,11 +2141,11 @@ impl Message {
         };
 
         let url = match chat_username {
-            // If it's public group (i.e. not DM, not private group), we can produce
-            // "normal" t.me link (accessible to everyone).
+            // If it's public group (i.e. not DM, not private group), we can
+            // produce "normal" t.me link (accessible to everyone).
             Some(username) => format!("https://t.me/{0}/{1}", username, message_id.0),
-            // For private supergroups and channels we produce "private" t.me/c links. These are
-            // only accessible to the group members.
+            // For private supergroups and channels we produce "private" t.me/c
+            // links. These are only accessible to the group members.
             None => format!("https://t.me/c/{0}/{1}", chat_id, message_id.0),
         };
 
@@ -3523,5 +3544,145 @@ mod tests {
         }"#;
         let message: Message = from_str(json).unwrap();
         assert!(message.show_caption_above_media())
+    }
+
+    #[test]
+    fn input_rich_message_serializes_one_content_form() {
+        let blocks = vec![
+            serde_json::json!({"type": "paragraph", "text": "label"}),
+            serde_json::json!({"type": "future_block", "payload": {"enabled": true}}),
+        ];
+        for (message, expected) in [
+            (
+                InputRichMessage::markdown("**label**"),
+                serde_json::json!({"markdown": "**label**"}),
+            ),
+            (
+                InputRichMessage::html("<b>label</b>"),
+                serde_json::json!({"html": "<b>label</b>"}),
+            ),
+            (
+                InputRichMessage::blocks(blocks.clone()),
+                serde_json::json!({"blocks": blocks}),
+            ),
+        ] {
+            assert_eq!(serde_json::to_value(message).unwrap(), expected);
+        }
+    }
+
+    #[test]
+    fn input_rich_message_rejects_mixed_content_forms_in_either_order() {
+        for json in [
+            r#"{"markdown":"label","html":"<b>label</b>"}"#,
+            r#"{"html":"<b>label</b>","markdown":"label"}"#,
+        ] {
+            assert!(serde_json::from_str::<InputRichMessage>(json).is_err());
+        }
+    }
+
+    #[test]
+    fn input_rich_message_accepts_optional_settings_and_media() {
+        let expected = serde_json::json!({
+            "markdown": "label",
+            "media": [{
+                "id": "asset",
+                "media": {"type": "photo", "media": "file-id"}
+            }],
+            "is_rtl": true,
+            "skip_entity_detection": true
+        });
+        let message: InputRichMessage = serde_json::from_value(expected.clone()).unwrap();
+
+        assert_eq!(serde_json::to_value(message).unwrap(), expected);
+    }
+
+    #[test]
+    fn rich_message_preserves_unknown_blocks_and_rtl() {
+        let json = r#"{
+            "message_id": 42,
+            "chat": {"id": 7, "type": "private"},
+            "date": 1700000000,
+            "rich_message": {
+                "blocks": [
+                    {"type": "paragraph", "text": "label"},
+                    {"type": "future_block", "payload": {"enabled": true}}
+                ],
+                "is_rtl": true
+            }
+        }"#;
+        let message: Message = from_str(json).unwrap();
+        let rich_message = message.rich_message().unwrap();
+
+        assert_eq!(message.id, MessageId(42));
+        assert_eq!(message.date.timestamp(), 1_700_000_000);
+        assert_eq!(
+            &rich_message.blocks,
+            &[
+                serde_json::json!({"type": "paragraph", "text": "label"}),
+                serde_json::json!({"type": "future_block", "payload": {"enabled": true}}),
+            ]
+        );
+        assert!(rich_message.is_rtl);
+        assert!(message.text().is_none());
+    }
+
+    #[test]
+    fn plain_text_message_keeps_legacy_text_getter() {
+        let json = r#"{
+            "message_id": 43,
+            "chat": {"id": 7, "type": "private"},
+            "date": 1700000000,
+            "text": "legacy text"
+        }"#;
+        let message: Message = from_str(json).unwrap();
+
+        assert_eq!(message.text(), Some("legacy text"));
+        assert!(message.rich_message().is_none());
+    }
+
+    #[test]
+    fn rich_message_requests_serialize_protocol_payloads() {
+        use crate::requests::{HasPayload, Payload, Requester};
+
+        fn method_name<P: Payload>(_: &P) -> &'static str {
+            P::NAME
+        }
+
+        let bot = crate::Bot::new("TOKEN");
+        let send = bot.send_rich_message(ChatId(7), InputRichMessage::markdown("label"));
+        assert!(method_name(send.payload_ref()).eq_ignore_ascii_case("sendRichMessage"));
+        assert_eq!(
+            serde_json::to_value(send.payload_ref()).unwrap(),
+            serde_json::json!({
+                "chat_id": 7,
+                "rich_message": {"markdown": "label"}
+            })
+        );
+
+        let edit = bot.edit_message_rich(
+            ChatId(7),
+            MessageId(42),
+            InputRichMessage::html("<b>label</b>"),
+        );
+        assert!(method_name(edit.payload_ref()).eq_ignore_ascii_case("editMessageText"));
+        assert_eq!(
+            serde_json::to_value(edit.payload_ref()).unwrap(),
+            serde_json::json!({
+                "chat_id": 7,
+                "message_id": 42,
+                "rich_message": {"html": "<b>label</b>"}
+            })
+        );
+
+        let edit_text = bot.edit_message_text(ChatId(7), MessageId(42), "legacy text");
+        assert!(method_name(edit_text.payload_ref()).eq_ignore_ascii_case("editMessageText"));
+        assert_eq!(
+            serde_json::to_value(edit_text.payload_ref()).unwrap(),
+            serde_json::json!({
+                "chat_id": 7,
+                "message_id": 42,
+                "text": "legacy text"
+            })
+        );
     }
 }

@@ -190,6 +190,25 @@ pub trait Requester {
         C: Into<Recipient>,
         T: Into<String>;
 
+    type SendRichMessage: Request<Payload = SendRichMessage, Err = Self::Err>;
+
+    /// For Telegram documentation see [`SendRichMessage`].
+    fn send_rich_message<C>(
+        &self,
+        chat_id: C,
+        rich_message: InputRichMessage,
+    ) -> Self::SendRichMessage
+    where
+        C: Into<Recipient>;
+
+    type SendMessageDraft: Request<Payload = SendMessageDraft, Err = Self::Err>;
+
+    /// For Telegram documentation see [`SendMessageDraft`].
+    fn send_message_draft<C, T>(&self, chat_id: C, text: T) -> Self::SendMessageDraft
+    where
+        C: Into<Recipient>,
+        T: Into<String>;
+
     type ForwardMessage: Request<Payload = ForwardMessage, Err = Self::Err>;
 
     /// For Telegram documentation see [`ForwardMessage`].
@@ -1021,6 +1040,29 @@ pub trait Requester {
         I: Into<String>,
         T: Into<String>;
 
+    type EditMessageRich: Request<Payload = EditMessageRich, Err = Self::Err>;
+
+    /// For Telegram documentation see [`EditMessageRich`].
+    fn edit_message_rich<C>(
+        &self,
+        chat_id: C,
+        message_id: MessageId,
+        rich_message: InputRichMessage,
+    ) -> Self::EditMessageRich
+    where
+        C: Into<Recipient>;
+
+    type EditMessageRichInline: Request<Payload = EditMessageRichInline, Err = Self::Err>;
+
+    /// For Telegram documentation see [`EditMessageRichInline`].
+    fn edit_message_rich_inline<I>(
+        &self,
+        inline_message_id: I,
+        rich_message: InputRichMessage,
+    ) -> Self::EditMessageRichInline
+    where
+        I: Into<String>;
+
     type EditMessageCaption: Request<Payload = EditMessageCaption, Err = Self::Err>;
 
     /// For Telegram documentation see [`EditMessageCaption`].
@@ -1675,6 +1717,8 @@ macro_rules! forward_all {
             copy_message,
             copy_messages,
             send_message,
+            send_rich_message,
+            send_message_draft,
             send_photo,
             send_audio,
             send_document,
@@ -1764,6 +1808,8 @@ macro_rules! forward_all {
             save_prepared_inline_message,
             edit_message_text,
             edit_message_text_inline,
+            edit_message_rich,
+            edit_message_rich_inline,
             edit_message_caption,
             edit_message_caption_inline,
             edit_message_media,

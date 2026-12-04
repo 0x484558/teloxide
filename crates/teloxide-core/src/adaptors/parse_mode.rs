@@ -8,8 +8,8 @@ use crate::{
         EditMessageCaptionInline, EditMessageChecklist, EditMessageMedia, EditMessageMediaInline,
         EditMessageText, EditMessageTextInline, EditStory, GiftPremiumSubscription, PostStory,
         SavePreparedInlineMessage, SendAnimation, SendAudio, SendChecklist, SendDocument, SendGift,
-        SendGiftChat, SendMediaGroup, SendMessage, SendPaidMedia, SendPhoto, SendPoll, SendVideo,
-        SendVoice,
+        SendGiftChat, SendMediaGroup, SendMessage, SendMessageDraft, SendPaidMedia, SendPhoto,
+        SendPoll, SendVideo, SendVoice,
     },
     prelude::Requester,
     requests::{HasPayload, Output, Request},
@@ -162,11 +162,13 @@ where
     B::GiftPremiumSubscription: Clone,
     B::SendGift: Clone,
     B::SendGiftChat: Clone,
+    B::SendMessageDraft: Clone,
 {
     type Err = B::Err;
 
     requester_forward! {
         send_message,
+        send_message_draft,
         send_photo,
         send_video,
         send_audio,
@@ -207,6 +209,9 @@ where
         forward_message,
         forward_messages,
         copy_messages,
+        send_rich_message,
+        edit_message_rich,
+        edit_message_rich_inline,
         send_video_note,
         send_location,
         edit_message_live_location,
@@ -377,6 +382,7 @@ macro_rules! impl_visit_parse_modes {
 
 impl_visit_parse_modes! {
     SendMessage => [parse_mode],
+    SendMessageDraft => [parse_mode],
     SendPhoto => [parse_mode],
     SendVideo => [parse_mode],
     SendAudio => [parse_mode],
